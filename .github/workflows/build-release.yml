@@ -1,0 +1,21 @@
+name: Build unsigned release
+on:
+  push:
+    branches: [build/v0.2.1-unsigned]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash gradlew :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gc313-unsigned
+          path: app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
