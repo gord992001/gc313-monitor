@@ -1,0 +1,34 @@
+name: Prepare local signing
+on:
+  push:
+    paths: ['.github/workflows/prepare-local-signing.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve release build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run watch 46348300060 --exit-status --interval 10
+          gh run download 46348300060 -n gc313-unsigned -D /tmp/unsigned
+      - name: Prepare local signing inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cp /tmp/unsigned/*-unsigned.apk /tmp/unsigned.apk
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" /tmp/apksigner.jar
+          cd /tmp
+          for input in unsigned.apk apksigner.jar; do
+            sha256sum "$input"
+            split -b 192k -a 4 "$input" "part-$input-"
+            for part in part-"$input"-*; do
+              ref=$(base64 -w0 "$part" | jq -Rs '{encoding:"base64",content:.}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
+              echo "LOCAL_INPUT $part $ref"
+            done
+          done
