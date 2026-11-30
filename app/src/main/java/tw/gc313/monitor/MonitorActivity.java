@@ -12,6 +12,10 @@ import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -27,6 +31,7 @@ import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.herohan.uvcapp.CameraException;
 import com.herohan.uvcapp.CameraHelper;
@@ -42,6 +47,7 @@ import java.util.Locale;
 
 public final class MonitorActivity extends Activity implements TextureView.SurfaceTextureListener {
     private static final int CAMERA_PERMISSION = 1;
+    private static final int AUDIO_PERMISSION = 2;
     private static final int BACKGROUND = 0xff0b0e12;
     private static final int PANEL = 0xff13191f;
     private static final int BORDER = 0xff2a343e;
@@ -54,6 +60,17 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable frameTimeout = this::checkFrames;
     private final OnBackInvokedCallback exitFullscreen = () -> setFullscreen(false);
+    private final AudioDeviceCallback audioDevicesChanged = new AudioDeviceCallback() {
+        @Override
+        public void onAudioDevicesAdded(AudioDeviceInfo[] devices) {
+            refreshAudio();
+        }
+
+        @Override
+        public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) {
+            refreshAudio();
+        }
+    };
 
     private FrameLayout root;
     private FrameLayout stage;
@@ -64,10 +81,14 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
     private TextView deviceLabel;
     private TextView modeButton;
     private TextView fullscreenButton;
+    private TextView audioButton;
     private LinearLayout toolbar;
     private LinearLayout footer;
 
     private CameraHelper helper;
+    private UsbAudioMonitor audioMonitor;
+    private AudioManager audioManager;
+    private UsbManager usbManager;
     private UsbDevice selected;
     private SurfaceTexture target;
     private Size currentMode;
@@ -75,6 +96,8 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
     private List<Size> modes = List.of();
     private boolean cameraOpen;
     private boolean cameraPermissionPending;
+    private boolean audioPermissionPending;
+    private boolean audioRequested;
     private boolean visible;
     private boolean fullscreen;
     private boolean receivingFrames;
@@ -85,6 +108,10 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         super.onCreate(state);
         UVCUtils.init(getApplication());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        audioManager = getSystemService(AudioManager.class);
+        usbManager = getSystemService(UsbManager.class);
+        audioMonitor = new UsbAudioMonitor(main, this::audioStateChanged);
         buildLayout();
     }
 
@@ -92,6 +119,7 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
     protected void onStart() {
         super.onStart();
         visible = true;
+        audioManager.registerAudioDeviceCallback(audioDevicesChanged, main);
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             connect();
         } else {
@@ -102,13 +130,29 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
     @Override
     protected void onStop() {
         visible = false;
+        audioManager.unregisterAudioDeviceCallback(audioDevicesChanged);
         releaseCamera();
         super.onStop();
     }
 
     @Override
+    protected void onDestroy() {
+        audioMonitor.close();
+        super.onDestroy();
+    }
+
+    @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == AUDIO_PERMISSION) {
+            audioPermissionPending = false;
+            if (!hasAudioPermission()) {
+                audioRequested = false;
+                audioMessage("請在 App 權限中允許麥克風，才能接收 USB 擷取卡的聲音。");
+            }
+            refreshAudio();
+            return;
+        }
         if (code != CAMERA_PERMISSION) return;
         cameraPermissionPending = false;
         if (!visible) return;
@@ -128,6 +172,60 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         }
         releaseCamera();
         connect();
+    }
+
+    private boolean hasAudioPermission() {
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void toggleAudio() {
+        if (audioPermissionPending) return;
+        if (audioRequested) {
+            audioRequested = false;
+            refreshAudio();
+            return;
+        }
+        if (!cameraOpen || selected == null) {
+            audioMessage("請先連接 USB 擷取裝置。");
+            return;
+        }
+        audioRequested = true;
+        if (!hasAudioPermission()) {
+            audioPermissionPending = true;
+            requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, AUDIO_PERMISSION);
+        }
+        refreshAudio();
+    }
+
+    private void refreshAudio() {
+        if (!visible || !cameraOpen || selected == null || !audioRequested || !hasAudioPermission()) {
+            audioMonitor.stop();
+            audioButton.setText(audioRequested && visible ? "等待音訊" : "開啟聲音");
+            return;
+        }
+        AudioDeviceInfo input = UsbAudioMonitor.findInput(audioManager, usbManager, selected);
+        if (input == null) {
+            audioMonitor.stop();
+            audioButton.setText("等待音訊");
+            return;
+        }
+        audioMonitor.start(input);
+    }
+
+    private void audioStateChanged(UsbAudioMonitor.State state) {
+        switch (state) {
+            case STARTING -> audioButton.setText("啟動音訊");
+            case PLAYING -> audioButton.setText("靜音");
+            case FAILED -> {
+                audioRequested = false;
+                refreshAudio();
+                audioMessage("USB 音訊中斷或無法啟動。請確認擷取卡連線，再試一次。");
+            }
+        }
+    }
+
+    private void audioMessage(String message) {
+        if (visible) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void showCameraPermissionHint() {
@@ -191,6 +289,7 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
     private void resetPreview() {
         stopFrameCheck();
         cameraOpen = false;
+        refreshAudio();
         currentMode = null;
         modes = List.of();
         modeButton.setText("擷取模式");
@@ -243,6 +342,7 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
             connection.startPreview();
             if (target != null) connection.addSurface(target, false);
             startFrameCheck();
+            refreshAudio();
         }
 
         @Override
@@ -250,6 +350,7 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
             if (active(device)) {
                 cameraOpen = false;
                 stopFrameCheck();
+                refreshAudio();
             }
         }
 
@@ -439,6 +540,10 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         column.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
         TextView title = text("GC313 Monitor", 23, WHITE, true);
         toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        audioButton = control("開啟聲音", this::toggleAudio);
+        LinearLayout.LayoutParams audioParams = new LinearLayout.LayoutParams(-2, -2);
+        audioParams.setMarginEnd(dp(8));
+        toolbar.addView(audioButton, audioParams);
         fullscreenButton = control("全螢幕", () -> setFullscreen(true));
         toolbar.addView(fullscreenButton);
 

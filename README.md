@@ -1,6 +1,6 @@
 # GC313 Monitor
 
-在 Galaxy Tab S12+ 即時預覽圓剛 GC313 Pro 的 USB 擷取畫面。App 可全螢幕顯示、依擷取卡回報的模式切換解析度、幀率與格式，以及顯示連線狀態。這版提供即時影像預覽，適用於 Android 15 以上。
+在 Galaxy Tab S12+ 即時預覽圓剛 GC313 Pro 的 USB 擷取畫面與聲音。App 可全螢幕顯示、依擷取卡回報的模式切換解析度、幀率與格式，以及顯示連線狀態。適用於 Android 15 以上。
 
 ## 安裝與接線
 
@@ -9,11 +9,13 @@
 3. 用支援 **5 Gbps 以上資料傳輸**的 USB-C 線，把平板接到 **C2**。如需外接螢幕，可用 GC313 Pro 的 HDMI 環出。
 4. 開啟 **GC313 Monitor**。若畫面提示需要相機權限，點「重新連線」並允許，接著允許 App 存取 USB 裝置。
 5. 收到畫面後，點預覽可切換全螢幕。點「擷取模式」可選擇卡片回報的解析度、幀率和格式。初次連線會嘗試 1080p60 MJPEG，擷取卡未宣告該模式時由 UVC 函式庫選擇預設模式。
+6. 點「開啟聲音」並允許 Android 的麥克風權限，即可透過平板的媒體音訊輸出即時聆聽擷取卡聲音。App 只將確認來自 USB 擷取卡的音訊送到輸出。點「靜音」可停止監聽。
 
 ## 排查連線
 
 - 顯示「等待擷取裝置」時，確認 C1 和 C2 接對、C2 使用 USB 3 資料線，並嘗試重新插拔。
 - 已連線但黑畫面或卡頓時，確認影像來源有輸出，並從「擷取模式」試 1080p30 MJPEG 或 720p60（視裝置回報而定）。如有其他 App 正使用擷取卡，請先關閉。
+- 顯示「等待音訊」時，確認訊號源正在輸出聲音。若有接其他 USB 音訊裝置，可先拔除那些裝置，再重新連接 GC313 Pro。用平板的媒體音量鍵調整聲音。
 - 可用圓剛的 Live Streamer 測試同一組平板、線材和擷取卡，排除接線問題。關閉 Live Streamer 後再開啟本 App。
 - 「收到影像」代表 App 已接收影格。若裝置送出全黑影格，仍會顯示該狀態。
 
@@ -21,7 +23,7 @@
 
 以 Android Studio 開啟此目錄，或在已配置 Android SDK 35 與 JDK 17 的環境執行 `./gradlew :app:assembleDebug`。Windows 可改用 `gradlew.bat :app:assembleDebug`。APK 路徑是 `app/build/outputs/apk/debug/app-debug.apk`。
 
-App 使用 Android USB Host 和 UVCAndroid。相機權限用於 Android 的 USB 影像裝置授權。APK 支援 arm64-v8a 與 x86_64。
+App 使用 Android USB Host 和 UVCAndroid。相機權限用於 Android 的 USB 影像裝置授權，麥克風權限用於 Android 的 USB 音訊輸入。APK 支援 arm64-v8a 與 x86_64。
 
 ## 參考資料
 
