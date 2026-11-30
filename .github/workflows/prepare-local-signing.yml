@@ -14,7 +14,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run watch 46348300060 --exit-status --interval 10
+          gh run view 46348300060 --json conclusion --jq .conclusion
           gh run download 46348300060 -n gc313-unsigned -D /tmp/unsigned
       - name: Prepare local signing inputs
         env:
@@ -26,9 +26,9 @@ jobs:
           cd /tmp
           for input in unsigned.apk apksigner.jar; do
             sha256sum "$input"
-            split -b 192k -a 4 "$input" "part-$input-"
+            split -b 48k -a 4 "$input" "part-$input-"
             for part in part-"$input"-*; do
-              ref=$(base64 -w0 "$part" | jq -Rs '{encoding:"base64",content:.}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
+              ref=$(base64 -w0 "$part" | jq -Rs '{encoding:"utf-8",content:.}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha)
               echo "LOCAL_INPUT $part $ref"
             done
           done
