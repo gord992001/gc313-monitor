@@ -1,0 +1,61 @@
+name: Verify and publish GC313 Monitor v0.2.2
+on:
+  push:
+    branches: [release/publish-v0.2.2]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify APK and publish release
+        run: |
+          set -euo pipefail
+          apk=GC313-Monitor-v0.2.2.apk
+          src=UVCAndroid-1.0.13-gc313.1-source.tar.gz
+          fetch() { gh api "repos/$GH_REPO/git/blobs/$1" --jq .content | base64 -d; }
+          for sha in 9c3757f4e28dd9fb8aa66cf4d50329c08131f2e6 05091a601ff96d1b935afc36374a647cc75f92f4 bf193fcdb38b0dfa2811b28b26aa647d9c13727b f5f3574ecf79601a6bffbdd634e5a89eb842e1e4 f856c964a2834b5c976ab8c128f6937e1bf6e1de aa2ecefee2d5c3405b32b207e90ccb4e5985e4ec 80943f1208d77cc688199751028f45bf2ebd8b47 b63b63dba562746961a1e72fcfeba3c9cec1afd8 c8b71fe915b4d7e368f5729c9aea3dd8de6c3c0a d4d29be90f69409c11814f37be0b30502ce968e4 85716ec785afc7b05e9e2e4debb274e3e16c6405 81e159483e61b829579185c3cec54cb03979b4a5 f98cc1bdf5267010f448a32610ddf1fef256432a 1b764452aec1e5d54dd5755f10cd92cec5d236a6 0b7260cd43c01c9dd59d56c0df0f46e6d864543b e9af8c5a87c71ad9f2022195a4e923416d0f2404 d6c91bae2992c0ad8ed608498ff3b1ef2ff5c4af 010243a73625c1e6b5de3605a7c5e7fdbf15c050 0a95556a5bf52639dde8ec309d4476283da07963 c143e4acc646e2929c549e583208690972b556dc b89d3921263df57c06c93392f79cf8443a59612d e127274572c6bbf9c9e8e5b7644abc35cc2bb405 3c1c455c35df5701297cd059ae01e9dc524e651f 15af792273d2c56655fe6cc56488c6ddb4721198 b1f3a4d1da4e4976d8cb27954444f9819fbd3f2b bb1d76908829e7f15bc247ba1ce7e95e6e1f96e7 4ce525f793683ec5e35fb6892f3c33704d94428c 61474ec42e0daf13c312e11fef44d8393d1fd93d 90bf7b31935122d48932130deb073fd077dc1643 70154d215c4f86d1c5eb9b0131de389b62c423ea 1eead51929d5c6741fff830dfb610923d12c2faa; do fetch "$sha" >> "$apk"; done
+          fetch a986de42ee6dc3f8ce41e9860bda25fe36be5bca > "$src"
+          fetch 35d42f02b0cabfac78a195761494bce884ee781f > patched.aar
+          echo "cab8205718201222538c13190050fbc43f03f10b410222bca4348590be5d7aff  $apk" | sha256sum -c -
+          echo "b56c0b6acec18ddcee8c0e7c63db7d26ba35314060ac5ac4cc8b0540a3022ae7  $src" | sha256sum -c -
+          for abi in arm64-v8a x86_64; do
+            unzip -p "$apk" "lib/$abi/libusb1.0.so" > /tmp/apk.so
+            unzip -p patched.aar "jni/$abi/libusb1.0.so" > /tmp/lib.so
+            cmp /tmp/apk.so /tmp/lib.so
+            test -s /tmp/apk.so
+            readelf -d /tmp/lib.so | grep SONAME
+          done
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee verified
+          grep -Fx 'Signer #1 certificate SHA-256 digest: ee4d070d52d5145162258d5086e214e97c9260fec1f4a2eff614c11ea1e7b1ea' verified
+          "$bt/aapt" dump badging "$apk" > manifest
+          grep -F "package: name='tw.gc313.monitor' versionCode='4' versionName='0.2.2'" manifest
+          if grep -q '^application-debuggable' manifest; then exit 1; fi
+          cat > notes <<'END'
+          本版修正 libusb 處理異常 USB 描述資料時可能讓 App 閃退的問題（CVE-2026-23679）。arm64-v8a 和 x86_64 均已替換為重建的函式庫。
+
+          已安裝 v0.2.1 正式版可直接更新。v0.1.0、v0.2.0 偵錯版請先解除安裝。實機 USB 擷取仍待驗證。
+
+          APK SHA-256：`cab8205718201222538c13190050fbc43f03f10b410222bca4348590be5d7aff`
+
+          隨附修改後的 UVCAndroid 原始碼。重建步驟見 README。
+          END
+          gh release create v0.2.2 "$apk" "$src" --draft --target 822c86bcd19126ab63027e24b06a4f13ea88991f --title 'GC313 Monitor v0.2.2' --notes-file notes
+          gh release edit v0.2.2 --draft=false --latest
+          gh release edit v0.2.1 --draft=true
+          test "$(gh release view v0.2.1 --json isDraft --jq .isDraft)" = true
+      - name: Retire temporary build branches
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git init -q
+          git push --atomic \
+            --force-with-lease=refs/heads/build/v0.2.2-output:96ca510238808efd3178560dfd5944c03655a2b8 \
+            --force-with-lease=refs/heads/build/v0.2.2-security:1cd335ed538c912ba8fcd7620327c18e327815e9 \
+            "https://github.com/$GH_REPO.git" :refs/heads/build/v0.2.2-output :refs/heads/build/v0.2.2-security
+      - name: Apply requested repository visibility
+        run: gh api --method PATCH "repos/$GH_REPO" -f visibility=public --jq .visibility
