@@ -1,0 +1,22 @@
+name: Remove old debug APKs
+on:
+  push:
+    branches: [release/remove-old-debug-apks]
+permissions:
+  contents: write
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Remove selected assets and verify releases
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/releases"
+          for row in 'v0.1.0 810457202 GC313-Monitor.apk' 'v0.2.0 810893201 GC313-Monitor-v0.2.0.apk'; do
+            read -r tag id name <<< "$row"
+            gh api "$api/tags/$tag" | jq -e --argjson id "$id" --arg name "$name" 'any(.assets[]; .id == $id and .name == $name)'
+            gh api -X DELETE "$api/assets/$id"
+            gh api "$api/tags/$tag" | jq -e --argjson id "$id" 'all(.assets[]; .id != $id)'
+          done
