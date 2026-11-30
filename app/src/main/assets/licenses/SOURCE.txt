@@ -15,3 +15,8 @@ https://repo.maven.apache.org/maven2/com/herohan/UVCAndroid/1.0.13/UVCAndroid-1.
 Public GitHub releases include the upstream source archive beside the APK.
 The app source tag and README contain instructions for building against a
 modified dependency and signing a personal build.
+
+GC313 Monitor v0.2.2 backports the USB endpoint-count fix from libusb commit
+bc0886173ea15b8cc9bba2918f58a97a7f185231. Both supported ABIs use the
+rebuilt libusb. See vendor/rebuild.sh and vendor/libusb-descriptor.patch.
+The corresponding source is UVCAndroid-1.0.13-gc313.1-source.tar.gz.

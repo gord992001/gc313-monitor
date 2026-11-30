@@ -29,18 +29,9 @@ App 使用 Android USB Host 和 UVCAndroid。相機權限用於 Android 的 USB 
 
 執行 `./gradlew :app:assembleRelease` 可建置未簽章 APK。正式發行請以自己保管的 Android 發行金鑰簽署 APK。個人若要安裝自行建置的修改版，可用自己的金鑰簽章。若平板已安裝使用另一把金鑰的相同套件，請先解除安裝再安裝。
 
-專案自有原始碼採 [MIT 授權](LICENSE)。第三方元件各自的授權及原始碼資訊見 [第三方授權目錄](app/src/main/assets/licenses)。APK 內的 `libusb1.0.so` 使用 LGPL 2.1。公開 Release 附上與 UVCAndroid 1.0.13 對應的上游原始碼壓縮檔，包含 `libuvccamera/src/main/jni` 下的原生程式及建置檔。
+專案自有原始碼採 [MIT 授權](LICENSE)。第三方元件各自的授權及原始碼資訊見 [第三方授權目錄](app/src/main/assets/licenses)。APK 內的 `libusb1.0.so` 使用 LGPL 2.1。v0.2.2 的 UVCAndroid 以 1.0.13 為基礎，回移 libusb 上游提交 `bc0886173ea15b8cc9bba2918f58a97a7f185231` 的端點數量修正。正式 APK 的兩種 ABI 均使用重建的 libusb。Release 附上修改後的完整 UVCAndroid 原始碼。
 
-若要用修改過的函式庫重建 App，以 Android Studio 開啟上游 UVCAndroid 1.0.13 專案，依 Gradle 設定配置 Android SDK 和 NDK，執行 `./gradlew :libuvccamera:assembleRelease`。將產出的 AAR 加到本專案的 `app/libs/`，然後在 `app/build.gradle` 的 `dependencies` 內，用下列項目取代 `implementation 'com.herohan:UVCAndroid:1.0.13'`。第一行的檔名應與實際 AAR 一致。重建後可用自己的金鑰簽署並安裝。
-
-```groovy
-implementation files('libs/libuvccamera-release.aar')
-implementation 'androidx.core:core:1.13.1'
-implementation 'androidx.legacy:legacy-support-v4:1.0.0'
-implementation 'androidx.appcompat:appcompat:1.6.1'
-implementation 'androidx.annotation:annotation:1.8.0'
-implementation 'cn.hutool:hutool-core:5.8.35'
-```
+一般編譯直接使用 `vendor/UVCAndroid-gc313.aar`。若要重建該 AAR，在 Linux 上配置 Android NDK 27.2.12479018、Python 3 及 curl，將 `ANDROID_NDK_HOME` 指向 NDK。取出 shiyinghan/UVCAndroid 的提交 `6018c7f20238832929cf61427427bb7828056260`，執行 `bash vendor/rebuild.sh /path/to/UVCAndroid`。腳本重建兩種 ABI 的 libusb，其餘元件取自 Maven Central 的 UVCAndroid 1.0.13。
 
 ## 參考資料
 

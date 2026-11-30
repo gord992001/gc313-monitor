@@ -1,0 +1,11 @@
+--- a/libuvccamera/src/main/jni/libusb/libusb/descriptor.c
++++ b/libuvccamera/src/main/jni/libusb/libusb/descriptor.c
+@@ -260,6 +260,8 @@
+ 				usbi_warn(ctx,
+ 					  "short extra intf desc read %d/%u",
+ 					  size, header->bLength);
++				/* The endpoint array has not been allocated yet. */
++				ifp->bNumEndpoints = 0;
+ 				return parsed;
+ 			}
+ 
