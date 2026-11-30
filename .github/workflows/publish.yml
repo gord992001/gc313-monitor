@@ -1,0 +1,50 @@
+name: Publish GC313 Monitor v0.2.1
+on:
+  push:
+    branches: [release/publish-v0.2.1]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify signed APK and publish release
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=GC313-Monitor-v0.2.1.apk
+          src=UVCAndroid-1.0.13-source.tar.gz
+          fetch_blob() {
+            gh api "repos/$GH_REPO/git/blobs/$1" --jq .content | base64 -d
+          }
+          for part in f6e8e277fd86681690e119416df1b51451ea99ad 7b7ceaee38d98487f762fa434d92dd75303956fe 9abc158bad97ef44d203b7a73cbe411cb23df738 16825ee2379d79f22b81d2eb3f45b7ab200d0a1f 540d433bf1f1bc114887e8a66db5c2f2799cf01c 9c91f6d2d1664ac92d83db517f41d88af7db4e92 becaa0258897232ee1e0858b9ccb6d3f99801cea ce92fa5df76ed3f719bcfe3afb2f85a097dc3fed 43e553edb3c247ff518c797d0c99b97f4b99a7cd ec167f19debc3a0dc8ff058744dc00619e52fae5 c5f702972ce2968761192cbb8e359c3da1f40d1b ace957f06f85d6ce105c1fc9e3162b9c27903694 062e9fe4d9c56ccdb28f3d71675557cdb8d7dc69 0adbede4d20fb2514e106f3663d7514c69f6fd71 0666f0e4905765460b14c2f219b18ccd0e63ae21 ca4415154c6b51fe295f281a48b3f27e665ae056 7073ca3032b0ee456095ff4e788613209f6795bf c80722ed39c50f0c43a8c059e046be9f7d7486cc 33ea90acdac43429a4fd540cd9d437dacedb1295 bc2c8933164f75203aa9314ddcb65765a4e32c2d afafecd3f6ed24f96dde5c8d1c2865d869e462c3 6866729b03cd9414db7d20b40239593b62861a2d 3c1c455c35df5701297cd059ae01e9dc524e651f 15af792273d2c56655fe6cc56488c6ddb4721198 b1f3a4d1da4e4976d8cb27954444f9819fbd3f2b bb1d76908829e7f15bc247ba1ce7e95e6e1f96e7 543b0c6eadd5552cbf33834b13ce25d61f98d45a 61474ec42e0daf13c312e11fef44d8393d1fd93d 90bf7b31935122d48932130deb073fd077dc1643 f6110e4c0ca4bfdfb7e0564b4ddf690f3ec82377 f971f993baa5b307b48afc2fb7ed7f33488c69da; do
+            fetch_blob "$part" >> "$apk"
+          done
+          fetch_blob 029f5262861246eb80113e6488a0bf0e7d867bd1 > "$src"
+          sha256sum -c <<'SUMS'
+          5c5e597c390c908558f06c5752bd880895221a16415339ebcdccc8b2d9aa2e92  GC313-Monitor-v0.2.1.apk
+          b6381e5abbb68380488b09567025517c796534eda512654111d278c79f611075  UVCAndroid-1.0.13-source.tar.gz
+          SUMS
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/aapt" dump badging "$apk" > badging
+          head -1 badging
+          grep -F "package: name='tw.gc313.monitor' versionCode='3' versionName='0.2.1'" badging
+          if grep -q '^application-debuggable' badging; then exit 1; fi
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee verification
+          grep -Fx 'Signer #1 certificate SHA-256 digest: ee4d070d52d5145162258d5086e214e97c9260fec1f4a2eff614c11ea1e7b1ea' verification
+          grep -Fx 'Number of signers: 1' verification
+          cat > notes.md <<'NOTES'
+          GC313 Monitor 首次採用正式簽章。適用於 Android 15 以上，可預覽 GC313 Pro 的 USB 擷取畫面及監聽音訊。
+
+          下載 `GC313-Monitor-v0.2.1.apk` 安裝。若已安裝 v0.1.0 或 v0.2.0 偵錯版，請先解除安裝舊版，再安裝正式版。
+
+          - 套件名稱 `tw.gc313.monitor`，版本代碼 `3`。
+          - 簽章憑證 SHA-256：`ee4d070d52d5145162258d5086e214e97c9260fec1f4a2eff614c11ea1e7b1ea`
+          - APK SHA-256：`5c5e597c390c908558f06c5752bd880895221a16415339ebcdccc8b2d9aa2e92`
+          - 附件 `UVCAndroid-1.0.13-source.tar.gz` 為此版使用的 UVCAndroid 原始碼。
+          NOTES
+          gh release create v0.2.1 "$apk" "$src" --draft --target c53e0ff982ef468ce00ea30f9648243221a7815a --title 'GC313 Monitor v0.2.1' --notes-file notes.md
+          gh release edit v0.2.1 --draft=false --latest
