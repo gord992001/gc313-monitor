@@ -25,6 +25,23 @@
 
 App 使用 Android USB Host 和 UVCAndroid。相機權限用於 Android 的 USB 影像裝置授權，麥克風權限用於 Android 的 USB 音訊輸入。APK 支援 arm64-v8a 與 x86_64。
 
+### 發行版與第三方原始碼
+
+執行 `./gradlew :app:assembleRelease` 可建置未簽章 APK。正式發行請以自己保管的 Android 發行金鑰簽署 APK。個人若要安裝自行建置的修改版，可用自己的金鑰簽章。若平板已安裝使用另一把金鑰的相同套件，請先解除安裝再安裝。
+
+專案自有原始碼採 [MIT 授權](LICENSE)。第三方元件各自的授權及原始碼資訊見 [第三方授權目錄](app/src/main/assets/licenses)。APK 內的 `libusb1.0.so` 使用 LGPL 2.1。公開 Release 附上與 UVCAndroid 1.0.13 對應的上游原始碼壓縮檔，包含 `libuvccamera/src/main/jni` 下的原生程式及建置檔。
+
+若要用修改過的函式庫重建 App，以 Android Studio 開啟上游 UVCAndroid 1.0.13 專案，依 Gradle 設定配置 Android SDK 和 NDK，執行 `./gradlew :libuvccamera:assembleRelease`。將產出的 AAR 加到本專案的 `app/libs/`，然後在 `app/build.gradle` 的 `dependencies` 內，用下列項目取代 `implementation 'com.herohan:UVCAndroid:1.0.13'`。第一行的檔名應與實際 AAR 一致。重建後可用自己的金鑰簽署並安裝。
+
+```groovy
+implementation files('libs/libuvccamera-release.aar')
+implementation 'androidx.core:core:1.13.1'
+implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+implementation 'androidx.appcompat:appcompat:1.6.1'
+implementation 'androidx.annotation:annotation:1.8.0'
+implementation 'cn.hutool:hutool-core:5.8.35'
+```
+
 ## 參考資料
 
 - [圓剛 GC313 Pro 規格](https://www.avermedia.com/tw/product-detail/charging-dock-GC313Pro)

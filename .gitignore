@@ -2,3 +2,11 @@
 .idea/
 build/
 local.properties
+
+# Keep signing keys and local signing settings out of Git.
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties

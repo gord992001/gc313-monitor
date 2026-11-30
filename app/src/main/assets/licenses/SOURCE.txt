@@ -1,10 +1,17 @@
-USB video support uses com.herohan:UVCAndroid:1.0.13. It includes native
-libraries for UVC, USB, and image conversion. The APK uses them as shared
-libraries. The upstream project has their source under libuvccamera/src/main/jni.
+USB video support uses com.herohan:UVCAndroid:1.0.13. Its native USB library,
+libusb (libusb1.0.so), is distributed under the GNU Lesser General Public
+License version 2.1. See libusb.txt in this directory for the license text.
+The native libraries are supplied as separate shared objects in the APK.
 
-Project and native sources:
-https://github.com/shiyinghan/UVCAndroid
+Versioned upstream source, including the native source and build files:
+https://github.com/shiyinghan/UVCAndroid/tree/1.0.13
+Tag commit: 6018c7f20238832929cf61427427bb7828056260
+See libuvccamera/src/main/jni and libuvccamera/build.gradle.
 Published Java sources:
 https://repo.maven.apache.org/maven2/com/herohan/UVCAndroid/1.0.13/UVCAndroid-1.0.13-sources.jar
 Published library:
 https://repo.maven.apache.org/maven2/com/herohan/UVCAndroid/1.0.13/UVCAndroid-1.0.13.aar
+
+Public GitHub releases include the upstream source archive beside the APK.
+The app source tag and README contain instructions for building against a
+modified dependency and signing a personal build.
