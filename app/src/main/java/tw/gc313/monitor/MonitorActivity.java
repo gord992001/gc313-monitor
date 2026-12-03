@@ -72,10 +72,37 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         }
     };
 
+    private final SmoothPreview.Listener smoothFrames = new SmoothPreview.Listener() {
+        @Override
+        public void inputReady(SmoothPreview view, SurfaceTexture input) {
+            if (smoothPreview == view) setTarget(input);
+        }
+
+        @Override
+        public void inputDestroyed(SmoothPreview view) {
+            if (smoothPreview == view) setTarget(null);
+        }
+
+        @Override
+        public void frameDrawn(SmoothPreview view) {
+            if (smoothPreview == view && target != null) onPreviewFrame();
+        }
+
+        @Override
+        public void failed(SmoothPreview view) {
+            if (smoothPreview != view) return;
+            applyPresentation(PreviewPresentation.FIT);
+            Toast.makeText(MonitorActivity.this, "無法啟用平滑放大，已切回一般顯示。",
+                Toast.LENGTH_SHORT).show();
+        }
+    };
+
     private FrameLayout root;
     private FrameLayout stage;
+    private FrameLayout previewLayer;
     private FrameLayout placeholder;
     private TextureView preview;
+    private SmoothPreview smoothPreview;
     private TextView hint;
     private TextView status;
     private TextView deviceLabel;
@@ -90,9 +117,11 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
     private AudioManager audioManager;
     private UsbManager usbManager;
     private UsbDevice selected;
+    private SurfaceTexture directSurface;
     private SurfaceTexture target;
     private Size currentMode;
     private Size preferredMode;
+    private PreviewPresentation presentation = PreviewPresentation.FIT;
     private List<Size> modes = List.of();
     private boolean cameraOpen;
     private boolean cameraPermissionPending;
@@ -332,16 +361,20 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         @Override
         public void onCameraOpen(UsbDevice device) {
             if (!active(device)) return;
-            cameraOpen = true;
             currentMode = connection.getPreviewSize();
             modes = listModes(connection.getSupportedSizeList());
             modeButton.setText(currentMode == null ? "擷取模式" : modeName(currentMode));
             modeButton.setEnabled(!modes.isEmpty());
             modeButton.setAlpha(modes.isEmpty() ? 0.55f : 1f);
             fitPreview();
+            cameraOpen = true;
             connection.startPreview();
-            if (target != null) connection.addSurface(target, false);
-            startFrameCheck();
+            if (target != null) {
+                connection.addSurface(target, false);
+                startFrameCheck();
+            } else {
+                showStatus("正在準備預覽", MUTED, "已開啟 USB 擷取，正在準備顯示。");
+            }
             refreshAudio();
         }
 
@@ -478,11 +511,8 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
 
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
-        target = surface;
-        if (helper != null && cameraOpen) {
-            helper.addSurface(surface, false);
-            startFrameCheck();
-        }
+        directSurface = surface;
+        if (smoothPreview == null) setTarget(surface);
     }
 
     @Override
@@ -491,15 +521,33 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
 
     @Override
     public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
-        target = null;
-        if (helper != null && cameraOpen) helper.removeSurface(surface);
-        stopFrameCheck();
+        if (directSurface == surface) directSurface = null;
+        if (target == surface) setTarget(null);
         return true;
     }
 
     @Override
     public void onSurfaceTextureUpdated(SurfaceTexture surface) {
-        if (!cameraOpen || target != surface) return;
+        if (target == surface) onPreviewFrame();
+    }
+
+    private void setTarget(SurfaceTexture next) {
+        if (target == next) return;
+        SurfaceTexture previous = target;
+        target = next;
+        if (helper == null || !cameraOpen) return;
+        if (previous != null) helper.removeSurface(previous);
+        if (next == null) {
+            stopFrameCheck();
+            showStatus("正在準備預覽", MUTED, "已開啟 USB 擷取，正在準備顯示。");
+        } else {
+            helper.addSurface(next, false);
+            startFrameCheck();
+        }
+    }
+
+    private void onPreviewFrame() {
+        if (!cameraOpen) return;
         lastFrame = SystemClock.uptimeMillis();
         if (!receivingFrames) {
             receivingFrames = true;
@@ -544,6 +592,10 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         LinearLayout.LayoutParams audioParams = new LinearLayout.LayoutParams(-2, -2);
         audioParams.setMarginEnd(dp(8));
         toolbar.addView(audioButton, audioParams);
+        TextView previewButton = control("顯示模式", this::choosePresentation);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-2, -2);
+        previewParams.setMarginEnd(dp(8));
+        toolbar.addView(previewButton, previewParams);
         fullscreenButton = control("全螢幕", () -> setFullscreen(true));
         toolbar.addView(fullscreenButton);
 
@@ -554,7 +606,10 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         column.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         preview = new TextureView(this);
         preview.setSurfaceTextureListener(this);
-        stage.addView(preview, new FrameLayout.LayoutParams(1, 1, Gravity.CENTER));
+        previewLayer = new FrameLayout(this);
+        previewLayer.setBackgroundColor(Color.BLACK);
+        previewLayer.addView(preview, new FrameLayout.LayoutParams(-1, -1));
+        stage.addView(previewLayer, new FrameLayout.LayoutParams(1, 1, Gravity.CENTER));
         stage.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> fitPreview());
 
         placeholder = new FrameLayout(this);
@@ -593,16 +648,59 @@ public final class MonitorActivity extends Activity implements TextureView.Surfa
         setContentView(root);
     }
 
+    private void choosePresentation() {
+        PreviewPresentation[] options = PreviewPresentation.values();
+        String[] labels = new String[options.length];
+        for (int i = 0; i < options.length; i++) labels[i] = options[i].label;
+        new AlertDialog.Builder(this)
+            .setTitle("顯示模式")
+            .setSingleChoiceItems(labels, presentation.ordinal(), (dialog, index) -> {
+                dialog.dismiss();
+                applyPresentation(options[index]);
+            })
+            .setNegativeButton("取消", null)
+            .show();
+    }
+
+    private void applyPresentation(PreviewPresentation requested) {
+        presentation = requested;
+        fitPreview();
+    }
+
     private void fitPreview() {
-        if (stage == null || preview == null || stage.getWidth() == 0 || stage.getHeight() == 0) return;
-        float aspect = currentMode == null ? 16f / 9f : (float) currentMode.width / currentMode.height;
-        int width = Math.min(stage.getWidth(), Math.round(stage.getHeight() * aspect));
-        int height = Math.min(stage.getHeight(), Math.round(width / aspect));
-        var params = preview.getLayoutParams();
+        if (stage == null || previewLayer == null || stage.getWidth() == 0 || stage.getHeight() == 0) return;
+        int frameWidth = currentMode == null ? 16 : currentMode.width;
+        int frameHeight = currentMode == null ? 9 : currentMode.height;
+        PreviewPresentation.Dimensions output = presentation.fit(
+            stage.getWidth(), stage.getHeight(), frameWidth, frameHeight, currentMode != null);
+        resizePreviewView(previewLayer, output.width(), output.height());
+
+        boolean smooth = presentation == PreviewPresentation.SMOOTH && currentMode != null;
+        if (smoothPreview != null && (!smooth || !smoothPreview.matchesSource(frameWidth, frameHeight))) {
+            SmoothPreview previous = smoothPreview;
+            smoothPreview = null;
+            setTarget(null);
+            previewLayer.removeView(previous);
+        }
+        if (smooth) {
+            if (smoothPreview == null) {
+                setTarget(null);
+                preview.setVisibility(View.INVISIBLE);
+                smoothPreview = new SmoothPreview(this, frameWidth, frameHeight, smoothFrames);
+                previewLayer.addView(smoothPreview, new FrameLayout.LayoutParams(-1, -1));
+            }
+        } else {
+            preview.setVisibility(View.VISIBLE);
+            setTarget(directSurface);
+        }
+    }
+
+    private void resizePreviewView(View view, int width, int height) {
+        var params = view.getLayoutParams();
         if (params.width != width || params.height != height) {
-            params.width = Math.max(1, width);
-            params.height = Math.max(1, height);
-            preview.setLayoutParams(params);
+            params.width = width;
+            params.height = height;
+            view.setLayoutParams(params);
         }
     }
 
